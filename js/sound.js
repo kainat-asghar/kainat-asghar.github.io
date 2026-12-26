@@ -1,13 +1,12 @@
 /* Soft, synthesized sound for the site: no audio files, everything is made
-   with the Web Audio API. Off until the visitor turns it on; the choice is
+   with the Web Audio API. Only event sounds (no background bed), so it is
+   silent between interactions. Off until the visitor turns it on; the choice is
    remembered. Exposes window.kdSound for ui.js and main.js. */
 (() => {
   const KEY = 'kd-sound';
   const AC = window.AudioContext || window.webkitAudioContext;
   let ctx = null, out = null, noise = null;
   let enabled = false;
-  let amb = null;
-  let desert = 0;
   let lastTock = 0, lastTick = 0;
   const subs = new Set();
 
@@ -34,45 +33,6 @@
     g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
   }
   function noiseSrc() { const s = ctx.createBufferSource(); s.buffer = noise; return s; }
-
-  /* --- ambience: a low drone, plus wind that grows in the desert --- */
-  function startAmbience() {
-    if (amb || !ctx) return;
-    const t = ctx.currentTime;
-    const g = ctx.createGain(); g.gain.value = 0; g.connect(out);
-    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 200; lp.Q.value = 0.5; lp.connect(g);
-    const oscs = [[55, 'sawtooth', 0.1], [55.35, 'sawtooth', 0.1], [82.4, 'sine', 0.22]].map(([f, type, v]) => {
-      const o = ctx.createOscillator(); o.type = type; o.frequency.value = f;
-      const og = ctx.createGain(); og.gain.value = v;
-      o.connect(og).connect(lp); o.start(t);
-      return o;
-    });
-    const src = noiseSrc(); src.loop = true;
-    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 450; bp.Q.value = 0.6;
-    const wg = ctx.createGain(); wg.gain.value = 0;
-    const lfo = ctx.createOscillator(); lfo.frequency.value = 0.06;
-    const lg = ctx.createGain(); lg.gain.value = 260;
-    lfo.connect(lg).connect(bp.frequency); lfo.start(t);
-    src.connect(bp).connect(wg).connect(out); src.start(t);
-    amb = { g, wg, nodes: [...oscs, src, lfo] };
-    setDesert(desert, true);
-  }
-  function stopAmbience() {
-    if (!amb) return;
-    const a = amb; amb = null;
-    const t = ctx.currentTime;
-    a.g.gain.setTargetAtTime(0, t, 0.3);
-    a.wg.gain.setTargetAtTime(0, t, 0.3);
-    setTimeout(() => a.nodes.forEach((n) => { try { n.stop(); } catch { /* already stopped */ } }), 1500);
-  }
-  function setDesert(w, force) {
-    if (!force && Math.abs(w - desert) < 0.01) return;
-    desert = w;
-    if (!amb) return;
-    const t = ctx.currentTime;
-    amb.g.gain.setTargetAtTime(0.035 + w * 0.07, t, 0.8);
-    amb.wg.gain.setTargetAtTime(0.01 + w * 0.11, t, 0.8);
-  }
 
   /* --- one-shots --- */
   // a soft wooden tock; intensity 0..1, pan -1..1
@@ -206,8 +166,8 @@
     try { localStorage.setItem(KEY, on ? 'on' : 'off'); } catch { /* private mode */ }
     if (on) {
       if (!init()) { enabled = false; }
-      else ctx.resume().then(startAmbience);
-    } else stopAmbience();
+      else ctx.resume();
+    }
     subs.forEach((f) => f(enabled));
   }
 
@@ -226,6 +186,6 @@
     toggle: () => set(!enabled),
     set,
     onChange: (f) => { subs.add(f); },
-    tock, whoosh, shimmer, jingle, tick, pop, play, setDesert,
+    tock, whoosh, shimmer, jingle, tick, pop, play,
   };
 })();
