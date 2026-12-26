@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Kainat Asghar — Software Engineer · Game &amp; Simulation</title>
+  <meta name="description" content="Kainat Asghar — software engineer building game systems, a custom rigid-body physics engine, AI applications and full-stack web apps." />
+  <meta property="og:title" content="Kainat Asghar — Software Engineer" />
+  <meta property="og:description" content="Game systems, physics engines, AI and full-stack work. Throw a ball at my name." />
+  <meta name="theme-color" content="#f2f2ec" />
+  <script>
+    // pick the theme before anything paints: saved choice, else the system setting
+    (() => {
+      const r = document.documentElement;
+      let t = null;
+      try { t = localStorage.getItem('kd-theme'); } catch { /* private mode */ }
+      if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      r.dataset.theme = t;
+      try { if (sessionStorage.getItem('kd-theme-swap') !== null) r.classList.add('theme-swap'); } catch { /* private mode */ }
+      document.querySelector('meta[name="theme-color"]').setAttribute('content', t === 'dark' ? '#07080b' : '#f2f2ec');
+    })();
+  </script>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="apple-touch-icon" href="assets/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+        "cannon-es": "https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- boot loader -->
+  <div id="loader" aria-hidden="true">
+    <div class="boot">
+      <p class="boot-title">KNOCKDOWN<span>.engine</span></p>
+      <ol class="boot-log">
+        <li>init renderer</li>
+        <li>build uniform-grid broadphase</li>
+        <li>solver.iterations = 24</li>
+        <li>spawn rigid bodies</li>
+      </ol>
+      <div class="boot-bar"><span></span></div>
+    </div>
+  </div>
+
+  <canvas id="world" aria-hidden="true"></canvas>
+  <div class="grain" aria-hidden="true"></div>
+  <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
+
+  <header class="nav">
+    <a class="brand" href="#hero" aria-label="Kainat Asghar, back to top">KA<span>.</span></a>
+    <nav class="nav-links" aria-label="Sections">
+      <a href="#work">Work</a>
+      <a href="#research">Research</a>
+      <a href="#about">About</a>
+      <a href="#contact">Contact</a>
+    </nav>
+    <div class="nav-actions">
+      <button class="chip-btn sound-btn" type="button" aria-pressed="false" data-sound-toggle title="Soft, ASMR-style sound">
+        <span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="snd-lbl">Sound</span>
+      </button>
+      <button id="theme-toggle" class="chip-btn theme-btn" type="button" aria-label="Switch colour theme" title="Light / dark mode">
+        <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg>
+        <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z"/></svg>
+      </button>
+      <button id="debug-toggle" class="chip-btn" type="button" aria-pressed="false" title="Toggle the engine debug view (D)">
+        <span class="dot"></span>Debug <kbd>D</kbd>
+      </button>
+      <a class="chip-btn solid" href="assets/Kainat_Asghar_Resume.pdf" download>Résumé ↓</a>
+    </div>
+  </header>
+
+  <!-- engine debug HUD (visible in debug view) -->
+  <aside id="hud" aria-hidden="true">
+    <p class="hud-title">PHYSICS DEBUG</p>
+    <dl>
+      <dt>fps</dt><dd data-hud="fps">–</dd>
+      <dt>bodies</dt><dd data-hud="bodies">–</dd>
+      <dt>awake</dt><dd data-hud="awake">–</dd>
+      <dt>sleeping</dt><dd data-hud="sleeping">–</dd>
+      <dt>contacts</dt><dd data-hud="contacts">–</dd>
+      <dt>step</dt><dd data-hud="step">–</dd>
+      <dt>solver</dt><dd>24 it · 120 Hz</dd>
+    </dl>
+    <p class="hud-legend"><i class="lg static"></i>static <i class="lg awake"></i>awake <i class="lg sleep"></i>sleeping <i class="lg ct"></i>contact</p>
+  </aside>
+
+  <div class="statusbar" aria-hidden="true">
+    <span class="live"></span>
+    <span id="status-idx">00</span><span class="sep">/</span><span id="status-total">00</span>
+    <span id="status-name">Hero</span>
+  </div>
+
+  <main>
+    <!-- HERO -->
+    <section id="hero" class="hero" data-station="hero" data-side="center" data-name="Hero">
+      <h1 class="hero-name">Kainat Asghar</h1>
+      <div class="viewport" aria-hidden="true">
+        <span class="vp-corner tl"></span><span class="vp-corner tr"></span><span class="vp-corner bl"></span><span class="vp-corner br"></span>
+        <div class="vp-bar">
+          <span class="vp-tab"><i></i>Scene</span>
+          <span class="vp-file">hero.knockdown</span>
+          <div class="vp-tools">
+            <button type="button" data-vp="throw" title="Throw a ball">● Throw</button>
+            <button type="button" data-vp="rebuild" title="Rebuild (R)">⟲ Rebuild</button>
+            <button type="button" data-vp="debug" title="Debug view (D)">⌗ Debug</button>
+            <button type="button" data-sound-toggle data-on="♪ Sound on" data-off="♪ Sound" aria-pressed="false" title="Hear the blocks">♪ Sound</button>
+          </div>
+        </div>
+        <svg class="vp-gizmo" viewBox="0 0 60 60">
+          <line id="gz-x" x1="30" y1="30" x2="52" y2="30" stroke="#ff4d5e" />
+          <line id="gz-y" x1="30" y1="30" x2="30" y2="8" stroke="#8bc34a" />
+          <line id="gz-z" x1="30" y1="30" x2="16" y2="44" stroke="#3d7bff" />
+          <circle cx="30" cy="30" r="2.5" fill="#1e1b18" />
+        </svg>
+        <div class="vp-foot">
+          <span class="vp-read">bodies <b id="vp-bodies">–</b> · awake <b id="vp-awake">–</b> · <b id="vp-fps">–</b> fps</span>
+          <span class="vp-hint">click to throw · <kbd>R</kbd> rebuild · <kbd>D</kbd> debug</span>
+        </div>
+      </div>
+
+      <div class="hero-copy">
+        <div class="hero-lead">
+          <p class="eyebrow" data-scramble>// software engineer · game &amp; simulation · AI</p>
+          <p class="hero-pitch reveal">I build <em>game systems</em>, <em>physics engines</em> and <em>AI-powered apps</em>, from the solver loop to the last pixel of UI.</p>
+        </div>
+        <div class="hero-cta reveal" style="--d: 120ms">
+          <a class="btn big solid" href="#work">See my work ↓</a>
+          <a class="btn big" href="#contact">Get in touch</a>
+        </div>
+        <dl class="hero-status reveal" style="--d: 240ms">
+          <div><dt>Now</dt><dd><span class="pulse"></span>Game Dev · Ten Pixel Studio</dd></div>
+          <div><dt>Studying</dt><dd>BS CS · FAST-NUCES '27</dd></div>
+          <div><dt>Based in</dt><dd>Lahore, Pakistan</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <!-- ABOUT -->
+    <section id="about" class="section" data-station="about" data-side="left" data-name="About">
+      <article class="panel reveal" data-debug="Inspector · About">
+        <header class="panel-head"><span class="caret">▾</span><span class="ico"></span><span class="comp">Developer</span><span class="file">About.cs</span><span class="toggle"></span></header>
+        <div class="panel-body">
+          <p class="eyebrow" data-scramble>00 · about</p>
+          <h2 data-split>Hi, I'm Kainat.</h2>
+          <p class="lead">I'm a final-year Computer Science student at FAST-NUCES Lahore and a part-time game developer at Ten Pixel Studio.</p>
+          <p>I like working on the parts of a game most players never see: physics solvers, progression economies, level generators, and the editor tools that make them shippable. I bring the same care to AI research and full-stack work, and I keep a test suite close by.</p>
+          <div class="metrics">
+            <div class="m"><span class="num" data-count="3.52">3.52</span><span class="lbl">CGPA / 4.0</span></div>
+            <div class="m"><span class="num" data-count="4" data-suffix="×">4×</span><span class="lbl">Dean's List</span></div>
+            <div class="m"><span class="num" data-count="140" data-suffix="+">140+</span><span class="lbl">public commits</span></div>
+          </div>
+          <dl class="kv">
+            <dt>Degree</dt><dd>BS Computer Science, FAST-NUCES Lahore</dd>
+            <dt>Graduating</dt><dd>August 2027 (expected)</dd>
+            <dt>Focus</dt><dd>Real-time simulation · gameplay systems · AI · full-stack</dd>
+          </dl>
+        </div>
+      </article>
+    </section>
+
+    <!-- EXPERIENCE -->
+    <section id="experience" class="section" data-station="exp" data-side="right" data-name="Experience">
+      <article class="panel reveal" data-debug="Inspector · Experience">
+        <header class="panel-head"><span class="caret">▾</span><span class="ico" style="--c: var(--violet)"></span><span class="comp">Experience</span><span class="file">TenPixelStudio.cs</span><span class="toggle"></span></header>
+        <div class="panel-body">
+          <p class="eyebrow" data-scramble>Lahore · Jul 2026 – present</p>
+          <h2 data-split>Ten Pixel Studio</h2>
+          <ol class="timeline">
+            <li class="now"><span class="when">Now</span><span class="role">Game Developer, part-time</span></li>
+            <li><span class="when">Jul – Sep 2026</span><span class="role">Unity 3D Developer Intern, on-site</span></li>
+          </ol>
+          <ul class="bullets">
+            <li>I'm currently the <strong>sole developer</strong> on the studio's tower-defence game, owning feature development and bug fixing.</li>
+            <li>As an intern I merged <strong>10 pull requests (48 commits)</strong> on that game: hero behaviour and level-up, tower progression, a redesigned main menu, sign-in, settings and pause screens, shop popups, and UI and audio fixes tested on Android.</li>
+            <li>I built <strong>two mobile games</strong> from an empty Unity project to playable builds: a 2D puzzle with a level generator and solver, and a 3D physics game running on my own rigid-body engine.</li>
+          </ul>
+          <div class="metrics">
+            <div class="m"><span class="num" data-count="10">10</span><span class="lbl">PRs merged</span></div>
+            <div class="m"><span class="num" data-count="48">48</span><span class="lbl">commits</span></div>
+            <div class="m"><span class="num" data-count="2">2</span><span class="lbl">games from scratch</span></div>
+          </div>
+          <ul class="tags"><li>Unity</li><li>C#</li><li>Git</li><li>Android</li><li>Firebase</li></ul>
+        </div>
+      </article>
+    </section>
+
+    <!-- CHAPTER 01 -->
+    <section id="work" class="chapter" data-station="knock" data-side="center" data-dist="1.7" data-name="Games &amp; Simulation">
+      <p class="chapter-num" data-scramble>chapter 01</p>
+      <h2 class="chapter-title" data-split>Games &amp; Simulation</h2>
+    </section>
+
+    <!-- KNOCKDOWN -->
+    <section id="knockdown" class="section project" data-station="knock" data-side="left" data-name="Knockdown">
+      <article class="panel reveal" data-debug="Inspector · Knockdown">
+        <header class="panel-head"><span class="caret">▾</span><span class="ico"></span><span class="comp">PhysicsEngine</span><span class="file">Knockdown.cs</span><span class="toggle"></span></header>
+        <div class="panel-body">
+          <p class="eyebrow" data-scramble>01.1 · Ten Pixel Studio · 2026</p>
+          <h2 data-split>Knockdown</h2>
+          <p class="sub">A custom real-time 3D physics engine</p>
+          <ul class="tags"><li>Unity 6</li><li>C#</li><li>Rigid-body dynamics</li></ul>
+          <p class="lead">A rigid-body engine written from first principles to replace Unity's built-in physics for the game's core simulation. The tower collapsing next to this panel is that idea in miniature.</p>
+          <ol class="pipeline" aria-label="Engine step">
+            <li>Integrate</li><li>Broadphase</li><li>Narrowphase</li><li>Solve</li><li>Correct</li><li>Sync</li>
+          </ol>
+          <ul class="bullets">
+            <li>Semi-implicit Euler integration, a uniform-grid broadphase, and sphere/sphere, sphere/box and box/box detection using SAT with face clipping into multi-point contact manifolds.</li>
+            <li>Sequential-impulse solver with friction, restitution and sleeping, plus split-impulse position correction.</li>
+            <li>Adaptive sub-stepping against tunnelling; pooled contacts and reused buffers for allocation-free steps; guards against non-finite motion.</li>
+            <li>A 1,525-line Unity level designer with JSON export, data-driven blocks, boosters, objectives and pooled VFX.</li>
+          </ul>
+          <div class="metrics">
+            <div class="m"><span class="num" data-count="24">24</span><span class="lbl">velocity iterations</span></div>
+            <div class="m"><span class="num" data-count="6">6</span><span class="lbl">position passes</span></div>
+            <div class="m"><span class="num" data-count="1525">1,525</span><span class="lbl">line level editor</span></div>
+          </div>
+          <p class="note"><kbd>D</kbd> switches the whole site into a debug view: contact points, normals, sleeping bodies and the broadphase grid.</p>
+        </div>
+      </article>
+    </section>
+
+    <!-- TOWER DEFENCE -->
+    <section id="tower-defence" class="section project" data-station="td" data-side="right" data-name="Tower Defence">
+      <article class="panel reveal" data-debug="Inspector · Tower Defence">
+        <header class="panel-head"><span class="caret">▾</span><span class="ico" style="--c: var(--violet)"></span><span class="comp">HeroProgression</span><span class="file">TowerDefence.cs</span><span class="toggle"></span></header>
+        <div class="panel-body">
+          <p class="eyebrow" data-scramble>01.2 · Ten Pixel Studio · 2026</p>
+          <h2 data-split>Tower Defence</h2>
+          <p class="sub">A mobile game for Android &amp; iOS</p>
+          <ul class="tags"><li>Unity 2022.3</li><li>C#</li><li>Firebase</li><li>Android / iOS</li></ul>
+          <p class="lead">I'm the sole developer on this game. I built its hero progression economy and tuned it against real playtest data.</p>
+          <div class="live-widget" aria-hidden="true">
+            <div class="lw-row"><span>tower</span><strong>LV <span id="td-lv">1</span></strong><span class="lw-dim">kills <span id="td-kills">0</span></span></div>
+            <div class="exp"><span id="td-exp"></span></div>
+          </div>
+          <ul class="bullets">
+            <li>Hero progression: EXP curve, permanent tower-slot rewards, skill points, gem purchases and respecs, and the Tree of Knowledge blueprint shop, all with typed saves and Firebase sync.</li>
+            <li>Telemetry for damage share, attack uptime and per-match EXP, then a progression curve retuned against the playtest numbers.</li>
+            <li>Shipped UI, VFX and traversal; fixed Android signing.</li>
+          </ul>
+        </div>
+      </article>
+    </section>
+
+    <!-- TRAFFIC OUT -->
+    <section id="traffic" class="section project" data-station="traffic" data-side="left" data-name="Traffic Out">
+      <article class="panel reveal" data-debug="Inspector · Traffic Out">
+        <header class="panel-head"><span class="caret">▾</span><span class="ico" style="--c: var(--cyan)"></span><span class="comp">LevelGenerator</span><span class="file">TrafficOut.cs</span><span class="toggle"></span></header>
+        <div class="panel-body">
+          <p class="eyebrow" data-scramble>01.3 · Ten Pixel Studio · 2026</p>
+          <h2 data-split>Traffic Out</h2>
+          <p class="sub">2D grid puzzle systems and tooling</p>
+          <ul class="tags"><li>Unity</li><li>C#</li><li>Automated tests</li><li>Editor tools</li></ul>
+          <p class="lead">A tap-to-escape puzzle. Every board in the scene is generated the same way the real levels are: solvable by construction, so no level can ever ship stuck.</p>
+          <div class="live-widget" aria-hidden="true">
+            <div class="lw-row"><span>level</span><strong><span id="traffic-lv">01</span> / 65</strong><span class="lw-ok">validated ✓</span></div>
+          </div>
+          <ul class="bullets">
+            <li>Rules core written as Unity-independent C# with isolated automated tests: board occupancy, tap resolution, diagonal movement and no-corner-cutting geometry.</li>
+            <li>A solvability-by-construction generator plus an independent monotonic solver/validator; 65 playable levels generated and validated.</li>
+            <li>Gameplay systems, pooling, meta progression, daily rewards and six editor tools, including a map editor, generator, validator and prefab/sprite tooling.</li>
+          </ul>
+          <div class="metrics">
+            <div class="m"><span class="num" data-count="65">65</span><span class="lbl">levels validated</span></div>
+            <div class="m"><span class="num" data-count="6">6</span><span class="lbl">editor tools</span></div>
+            <div class="m"><span class="num" data-count="0">0</span><span class="lbl">Unity deps in rules core</span></div>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- CHAPTER 02 -->
+    <section id="research" class="chapter" data-station="fourier" data-side="center" data-dist="1.7" data-name="Research &amp; AI">
+      <p class="chapter-num" data-scramble>chapter 02</p>
+      <h2 class="chapter-title" data-split>Research &amp; AI</h2>
+    </section>
+
+    <!-- FOURIERLEARN -->
+    <section id="fourierlearn" class="section project" data-station="fourier" data-side="right" data-name="FourierLearn">
+      <article class="panel reveal" data-debug="Inspector · FourierLearn">
+        <header class="panel-head"><span class="caret">▾</span><span class="ico" style="--c: var(--amber)"></span><span class="comp">LessonRenderer</span><span class="file">FourierLearn.py</span><span class="toggle"></span></header>
+        <div class="panel-body">
+          <p class="eyebrow" data-scramble>02.1 · Final Year Project · team of 3</p>
+          <h2 data-split>FourierLearn</h2>
+          <p class="sub">Generated, narrated maths lessons for O-Level students</p>
+          <ul class="tags"><li>Python</li><li>FastAPI</li><li>Manim</li><li>SymPy</li><li>Next.js</li><li>PostgreSQL</li></ul>
+          <p class="lead">Type a maths topic and get a narrated, animated lesson built at runtime. Lessons are planned into 60-second micro-modules and rendered with Manim from a library of validated visual primitives.</p>
+          <ul class="bullets">
+            <li>Every primitive's parameters are checked symbolically with SymPy before anything renders.</li>
+            <li>Adaptive layer: a Bayesian Knowledge Tracing model sets difficulty from a diagnostic, viewing signals and between-module checks, with concept chips, branch points and an "I'm Lost" control.</li>
+            <li>My code in the repo: the lesson page and its state machine, the video player (controls, captions, keyboard shortcuts) and the timeline maths that keeps hand-offs between clips gap-free.</li>
+          </ul>
+          <div class="metrics">
+            <div class="m"><span class="num" data-count="105">105</span><span class="lbl">visual primitives</span></div>
+            <div class="m"><span class="num" data-count="60" data-suffix="s">60s</span><span class="lbl">micro-modules</span></div>
+            <div class="m"><span class="num" data-count="3">3</span><span class="lbl">difficulty levels</span></div>
+          </div>
+          <div class="links"><a class="btn" href="https://github.com/AbdulRehmanAntall/Fourier-Learn" target="_blank" rel="noopener">GitHub ↗</a></div>
+        </div>
+      </article>
+    </section>
+
+    <!-- FL AGGREGATION -->
+    <section id="fl" class="section project" data-station="fl" data-side="left" data-name="FL Aggregation">
+      <article class="panel reveal" data-debug="Inspector · FL Aggregation">
+        <header class="panel-head"><span class="caret">▾</span><span class="ico" style="--c: var(--cyan)"></span><span class="comp">Research</span><span class="file">aggregators.py</span><span class="toggle"></span></header>
+        <div class="panel-body">
+          <p class="eyebrow" data-scramble>02.2 · research paper · 2026</p>
+          <h2 data-split>The Bandwidth Wall</h2>
+          <p class="sub">Federated-learning aggregation on multi-core CPUs</p>
+          <ul class="tags"><li>Python</li><li>multiprocessing</li><li>shared memory</li><li>Numba</li><li>LaTeX</li></ul>
+          <p class="lead">How fast can a multi-core CPU combine model updates from many clients? I compared sequential aggregation, multiprocessing with pickling, and multiprocessing over shared memory, then showed where all of them run into the memory-bandwidth ceiling.</p>
+          <div class="live-widget" aria-hidden="true">
+            <div class="lw-row"><span>FedAvg</span><strong>round <span id="fl-round">1</span></strong><span class="lw-ok">bit-identical ✓</span></div>
+          </div>
+          <ul class="bullets">
+            <li>Scalability sweep over client count, model size and worker count. Every one of the 294 configurations matches the sequential baseline (max abs diff 5.6e-9).</li>
+            <li>Correctness track: real FedAvg training on CIFAR-10 and FEMNIST, where the shared-memory scheme is bit-identical to sequential in every round.</li>
+            <li>A STREAM-style bandwidth microbenchmark and roofline analysis, plus a tile-size sweep and ablation that derived the cache-tiling rule.</li>
+          </ul>
+          <div class="metrics">
+            <div class="m"><span class="num" data-count="294">294</span><span class="lbl">configs verified</span></div>
+            <div class="m"><span class="num" data-count="3">3</span><span class="lbl">schemes compared</span></div>
+            <div class="m"><span class="num" data-count="16">16</span><span class="lbl">logical cores</span></div>
+          </div>
+          <div class="links"><a class="btn" href="https://github.com/kainat-asghar/fl-aggregation-shared-memory" target="_blank" rel="noopener">GitHub ↗</a></div>
+        </div>
+      </article>
+    </section>
+
+    <!-- NEUROSCAN -->
+    <section id="neuroscan" class="section project" data-station="neuro" data-side="right" data-name="NeuroScan">
+      <article class="panel reveal" data-debug="Inspector · NeuroScan">
+        <header class="panel-head"><span class="caret">▾</span><span class="ico" style="--c: var(--red)"></span><span class="comp">Classifier</span><span class="file">neuroscan.py</span><span class="toggle"></span></header>
+        <div class="panel-body">
+          <p class="eyebrow" data-scramble>02.3 · Artificial Intelligence · 2026</p>
+          <h2 data-split>NeuroScan</h2>
+          <p class="sub">A brain tumour MRI classifier</p>
+          <ul class="tags"><li>Python</li><li>TensorFlow / Keras</li><li>EfficientNetB0</li><li>Flask</li></ul>
+          <p class="lead">A full-stack web app that sorts brain MRI scans into four categories and shows what the model looked at with Grad-CAM heatmaps.</p>
+          <ul class="bullets">
+            <li>Fine-tuned EfficientNetB0 to 91.19% test accuracy across four MRI classes.</li>
+            <li>A Flask REST API serves predictions and Grad-CAM heatmaps to a drag-and-drop frontend.</li>
+            <li>Built the shared data pipeline, a baseline CNN and a data-leakage experiment; restored 28 truncated test images and re-ran the evaluation.</li>
+          </ul>
+          <div class="metrics">
+            <div class="m"><span class="num" data-count="91.19" data-suffix="%">91.19%</span><span class="lbl">test accuracy</span></div>
+            <div class="m"><span class="num" data-count="4">4</span><span class="lbl">MRI classes</span></div>
+            <div class="m"><span class="num" data-count="28">28</span><span class="lbl">images restored</span></div>
+          </div>
+          <div class="links"><a class="btn" href="https://github.com/kainat-asghar/NeuroScan" target="_blank" rel="noopener">GitHub ↗</a></div>
+        </div>
+      </article>
+    </section>
+
+    <!-- CHAPTER 03 -->
+    <section id="fullstack" class="chapter" data-station="firewall" data-side="center" data-dist="1.7" data-name="Full-stack &amp; Security">
+      <p class="chapter-num" data-scramble>chapter 03</p>
+      <h2 class="chapter-title" data-split>Full-stack &amp; Security</h2>
+    </section>
+
+    <!-- FIREWALL FORGE -->
+    <section id="firewall" class="section project" data-station="firewall" data-side="left" data-name="Firewall Forge">
+      <article class="panel reveal" data-debug="Inspector · Firewall Forge">
+        <header class="panel-head"><span class="caret">▾</span><span class="ico" style="--c: var(--amber)"></span><span class="comp">ShadowDetector</span><span class="file">shadow.ts</span><span class="toggle"></span></header>
+        <div class="panel-body">
+          <p class="eyebrow" data-scramble>03.1 · open-source contribution · 2026</p>
+          <h2 data-split>Firewall Forge</h2>
+          <p class="sub">Firewall policy builder and packet simulator</p>
+          <ul class="tags"><li>TypeScript</li><li>Node.js</li><li>SQLite</li><li>3 PRs merged</li></ul>
+          <p class="lead">A vendor-neutral firewall rule designer that finds policy mistakes and simulates packet decisions. I contributed the engine's union-shadow detection and the test set that proves it works.</p>
+          <ul class="bullets">
+            <li>Union-based shadow detection flags a rule hidden by several earlier rules together (for example, two /25 denies above a /24 allow) and lists every rule involved.</li>
+            <li>A hand-labelled set of 18 policies, scored automatically: 0 false positives and 0 false negatives across all 8 finding codes, cross-checked by a brute-force packet-simulator oracle.</li>
+            <li>The set exposed two engine bugs, false conflict warnings and mislabelled severity, which I fixed. Tests went from 52 to 91.</li>
+            <li>A shared work budget keeps a hostile 500-rule policy at about 1.3 s.</li>
+          </ul>
+          <div class="metrics">
+            <div class="m"><span class="num" data-count="0">0</span><span class="lbl">false positives</span></div>
+            <div class="m"><span class="num" data-count="0">0</span><span class="lbl">false negatives</span></div>
+            <div class="m"><span class="num" data-count="91">91</span><span class="lbl">tests passing</span></div>
+          </div>
+          <div class="links"><a class="btn" href="https://github.com/HassaanAK/firewall-forge" target="_blank" rel="noopener">GitHub ↗</a></div>
+        </div>
+      </article>
+    </section>
+
+    <!-- ALIGNAI -->
+    <section id="alignai" class="section project" data-station="align" data-side="right" data-name="AlignAI">
+      <article class="panel reveal" data-debug="Inspector · AlignAI">
+        <header class="panel-head"><span class="caret">▾</span><span class="ico"></span><span class="comp">WebApp</span><span class="file">AlignAI.tsx</span><span class="toggle"></span></header>
+        <div class="panel-body">
+          <p class="eyebrow" data-scramble>03.2 · Web Programming · 2026</p>
+          <h2 data-split>AlignAI</h2>
+          <p class="sub">A student productivity web app</p>
+          <ul class="tags"><li>TypeScript</li><li>React</li><li>Node.js</li><li>Express</li><li>MongoDB</li></ul>
+          <p class="lead">Tasks, calendar and an AI planner in one place, with a chatbot that helps you plan the week.</p>
+          <ul class="bullets">
+            <li>Task management, Google Calendar and Classroom integration through Google OAuth, AI-powered planning and an integrated chatbot.</li>
+            <li>Authentication, protected routing and a modular component architecture, built with feature branches and pull requests.</li>
+            <li>Deployed on Vercel with client-side routing and MongoDB Atlas.</li>
+          </ul>
+          <div class="links">
+            <a class="btn solid" href="https://align-ai-deployment.vercel.app" target="_blank" rel="noopener">Live demo ↗</a>
+            <a class="btn" href="https://github.com/kainat-asghar/align-ai-deployment" target="_blank" rel="noopener">GitHub ↗</a>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- ALSO BUILT -->
+    <section id="more" class="section wide" data-station="ambient" data-side="center" data-name="Also built">
+      <div class="wide-inner">
+        <p class="eyebrow" data-scramble>chapter 04 · also built</p>
+        <h2 class="section-title" data-split>More things I've made</h2>
+        <div class="cards">
+          <article class="card reveal">
+            <p class="card-meta">2025 · Database Systems</p>
+            <h3>StockSync</h3>
+            <p>Inventory management with CRUD, low-stock alerts, search and filtering, and role-based access for admin and staff.</p>
+            <ul class="tags"><li>React</li><li>Node.js</li><li>Express</li><li>MSSQL</li></ul>
+          </article>
+          <article class="card reveal" style="--d: 80ms">
+            <p class="card-meta">2023 · Programming Fundamentals</p>
+            <h3>Space Invaders</h3>
+            <p>An arcade shooter on raw Windows GDI with collision detection, three difficulty levels, persistent high scores, save/load and pause.</p>
+            <ul class="tags"><li>C++</li><li>WinAPI / GDI</li></ul>
+            <a class="card-link" href="https://github.com/kainat-asghar/Space-Invaders-PF-Project" target="_blank" rel="noopener">GitHub ↗</a>
+          </article>
+          <article class="card reveal" style="--d: 160ms">
+            <p class="card-meta">2025 · Object-Oriented Programming</p>
+            <h3>Ocean</h3>
+            <p>A social network app with a GUI: users, pages, timelines, likes, comments and shared memories, all modelled with OOP.</p>
+            <ul class="tags"><li>C++</li><li>OOP</li><li>GUI</li></ul>
+            <a class="card-link" href="https://github.com/kainat-asghar/Ocean-Social-Networking-App" target="_blank" rel="noopener">GitHub ↗</a>
+          </article>
+          <article class="card reveal">
+            <p class="card-meta">2026 · Data Science</p>
+            <h3>Clean Data</h3>
+            <p>Cleaned, documented Netflix (8,807 × 26) and supermarket-sales datasets, plus datasets from static and infinite-scroll web scraping.</p>
+            <ul class="tags"><li>Python</li><li>pandas</li><li>Scraping</li></ul>
+            <a class="card-link" href="https://github.com/kainat-asghar/Data-Science-Cleaned-Datasets" target="_blank" rel="noopener">GitHub ↗</a>
+          </article>
+          <article class="card reveal" style="--d: 80ms">
+            <p class="card-meta">Robotics</p>
+            <h3>Line-follower</h3>
+            <p>An Arduino robot that tracks a line with sensor-based feedback control, plus other embedded projects with motor control and sensors.</p>
+            <ul class="tags"><li>Arduino</li><li>C</li><li>Control</li></ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- LEADERSHIP + SKILLS -->
+    <section id="skills" class="section wide" data-station="ambient" data-side="center" data-name="Skills">
+      <div class="wide-inner two-col">
+        <div>
+          <p class="eyebrow" data-scramble>leadership · SOFTEC</p>
+          <h2 class="section-title" data-split>Running the show</h2>
+          <p class="muted reveal">SOFTEC is FAST-NUCES's flagship annual tech event. I've been on its organising team three years in a row.</p>
+          <ol class="timeline big reveal">
+            <li class="now"><span class="when">SOFTEC'27</span><span class="role">General Secretary</span><span class="desc">Executive team: leading Office, Partnerships, Invites, PR and Receptions.</span></li>
+            <li><span class="when">SOFTEC'26</span><span class="role">Head of Office</span><span class="desc">University coordination, documentation and registration.</span></li>
+            <li><span class="when">SOFTEC'25</span><span class="role">Deputy Head of Partnerships</span><span class="desc">Sponsorship outreach; secured industry partners.</span></li>
+            <li><span class="when">SOFTEC'25</span><span class="role">Deputy Head of Gaming</span><span class="desc">Tournament logistics and participant coordination.</span></li>
+          </ol>
+        </div>
+        <div>
+          <p class="eyebrow" data-scramble>add component · skills</p>
+          <h2 class="section-title" data-split>Toolbox</h2>
+          <div class="components reveal">
+            <div class="component"><p class="c-head"><span class="ico"></span>Languages</p><p>C# · Python · C++ · C · TypeScript · JavaScript · SQL · HTML/CSS</p></div>
+            <div class="component"><p class="c-head"><span class="ico" style="--c: var(--violet)"></span>Game &amp; Simulation</p><p>Unity 2D/3D · URP · rigid-body dynamics · collision detection · numerical solvers · editor tooling · SFML</p></div>
+            <div class="component"><p class="c-head"><span class="ico" style="--c: var(--red)"></span>AI / ML</p><p>TensorFlow · Keras · scikit-learn · EfficientNetB0 · Jupyter</p></div>
+            <div class="component"><p class="c-head"><span class="ico" style="--c: var(--cyan)"></span>Web &amp; Data</p><p>React · Redux · Next.js · Tailwind · Node.js · Express · Flask · FastAPI · REST · Firebase · MongoDB · PostgreSQL · MSSQL · SQLite</p></div>
+            <div class="component"><p class="c-head"><span class="ico" style="--c: var(--amber)"></span>Tools</p><p>Git · GitHub · Jira · Figma · Linux · Agile/Scrum · Arduino · WinAPI/GDI</p></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- OFF THE CLOCK -->
+    <section id="offclock" class="section project" data-station="klaym" data-side="left" data-name="Off the clock">
+      <article class="panel reveal" data-debug="Inspector · Off the clock">
+        <header class="panel-head"><span class="caret">▾</span><span class="ico" style="--c: var(--amber)"></span><span class="comp">Interests</span><span class="file">offTheClock.cfg</span><span class="toggle"></span></header>
+        <div class="panel-body">
+          <p class="eyebrow" data-scramble>05 · off the clock</p>
+          <h2 data-split>Outside the solver loop</h2>
+          <p class="lead">I run <strong>KLAYM</strong>, a small polymer clay art business. I make things by hand and model them in 3D, mostly keychains. The ones on the rail are rebuilt from real KLAYM pieces.</p>
+          <dl class="kv media">
+            <dt>Play</dt><dd>Sky · Infinity Nikki · Hay Day · Clash of Clans</dd>
+            <dt>Watch</dt><dd>Dark · The Matrix · Game of Thrones · Dune</dd>
+            <dt>Read</dt><dd>Getting into classic literature</dd>
+            <dt>Listen</dt><dd>ASMR, which is why every block on this site clicks when it lands</dd>
+          </dl>
+          <div class="links">
+            <button class="btn solid" type="button" data-sound-toggle data-on="♪ Sound is on" data-off="♪ Turn sound on" aria-pressed="false"><span class="snd-lbl">♪ Turn sound on</span></button>
+            <a class="btn" href="https://www.instagram.com/kklaym/" target="_blank" rel="noopener">See KLAYM on Instagram ↗</a>
+          </div>
+          <p class="note">Move your mouse across the keychains, or click, to set them swinging.</p>
+        </div>
+      </article>
+    </section>
+
+    <!-- CONTACT -->
+    <section id="contact" class="section contact" data-station="ambient" data-side="center" data-dist="0.8" data-name="Contact">
+      <div class="contact-inner">
+        <p class="eyebrow" data-scramble>// open to internships, graduate roles and game projects</p>
+        <h2 class="contact-title" data-split>Let's build something that moves.</h2>
+        <div class="contact-actions reveal">
+          <button class="btn big solid" id="copy-email" type="button" data-email="kainat.bingo@gmail.com">
+            <span class="label">kainat.bingo@gmail.com</span><span class="hint">click to copy</span>
+          </button>
+          <a class="btn big" href="mailto:kainat.bingo@gmail.com">Email me ↗</a>
+        </div>
+        <ul class="socials reveal" style="--d: 120ms">
+          <li><a href="https://github.com/kainat-asghar" target="_blank" rel="noopener">GitHub</a></li>
+          <li><a href="https://www.linkedin.com/in/kainat-asghar-777995231" target="_blank" rel="noopener">LinkedIn</a></li>
+          <li><a href="assets/Kainat_Asghar_Resume.pdf" download>Résumé (PDF)</a></li>
+        </ul>
+      </div>
+      <footer class="footer">
+        <span>© <span id="year">2026</span> Kainat Asghar</span>
+        <span>Built with Three.js + cannon-es · press <kbd>D</kbd></span>
+      </footer>
+    </section>
+  </main>
+
+  <script src="js/sound.js" defer></script>
+  <script src="js/ui.js" defer></script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

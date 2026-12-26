@@ -1,0 +1,15 @@
+# OS and editor clutter
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+
+# local tooling
+node_modules/
+*.log
+.env
+
+# résumé stays local until an updated version (no phone number) is ready
+assets/Kainat_Asghar_Resume.pdf
